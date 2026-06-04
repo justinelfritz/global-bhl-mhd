@@ -6,9 +6,9 @@ contains
     subroutine get_dipole_field(r, theta, b_vec)
         double precision, intent(in) :: r, theta
         double precision, dimension(3), intent(out) :: b_vec
-        ! B_surface and R_ns would ideally come from mhd_constants
-        double precision, parameter :: B0 = 1.0d12
-        double precision, parameter :: R_ns = 10.0d0
+        ! Code units: B0 = 1 (= B_surface), R_ns = 1 (= inner boundary radius)
+        double precision, parameter :: B0   = 1.0d0
+        double precision, parameter :: R_ns = 1.0d0
         
         b_vec(1) = B0 * (R_ns/r)**3 * cos(theta)      ! B_r
         b_vec(2) = (B0/2.0d0) * (R_ns/r)**3 * sin(theta) ! B_theta

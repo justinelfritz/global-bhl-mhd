@@ -20,7 +20,7 @@ import matplotlib.pyplot as plt
 import matplotlib.colors as colors
 
 # --- Must match mhd_constants.f90 ---
-Nr, Ntheta, Nphi = 128, 64, 128
+Nr, Ntheta, Nphi = 64, 32, 64
 
 I_RHO, I_V1, I_V2, I_V3 = 0, 1, 2, 3
 I_B1,  I_B2, I_B3, I_ENG = 4, 5, 6, 7

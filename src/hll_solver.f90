@@ -2,6 +2,10 @@ module hll_solver
     use mhd_constants
     implicit none
 
+    ! Conservative work array allocated once at first call to advance_state.
+    ! Storing it at module level avoids 64 MB alloc/dealloc every time step.
+    double precision, dimension(Nr, Ntheta, Nphi, 8), save :: Q_work
+
 contains
 
     ! Conservative MHD flux in direction dir (1=r, 2=theta, 3=phi).
@@ -147,11 +151,12 @@ contains
             end do
         end do
 
-        ! Phi-direction: loop over interfaces n <-> n+1
+        ! Phi-direction: skip polar axis (k=1 and k=Ntheta) where sin(theta)=0
+        ! and the phi cell width vanishes, which would otherwise pin dt to ~0.
         do n = 1, Nphi-1
             dphi = phi_coords(n+1) - phi_coords(n)
-            do k = 1, Ntheta
-                sintheta = max(abs(sin(theta_coords(k))), 1.0d-6)
+            do k = 2, Ntheta-1
+                sintheta = abs(sin(theta_coords(k)))
                 do i = 1, Nr
                     call get_fast_speed(U(i,k,n,:), cf, 3)
                     inv_dt_max = max(inv_dt_max, &
@@ -172,26 +177,22 @@ contains
         double precision, dimension(Nphi),   intent(in) :: phi_coords
         double precision, intent(in) :: dt
 
-        ! Q stores conservative variables: [rho, rho*vr, rho*vt, rho*vp, Br, Bt, Bp, E]
-        double precision, dimension(:,:,:,:), allocatable :: Q
         double precision, dimension(8) :: WL, WR, FL, FR, F_hll
         double precision :: dr, dtheta, dphi, r, sintheta, rho_new
         integer :: i, k, n
-
-        allocate(Q(Nr, Ntheta, Nphi, 8))
 
         ! Primitive -> conservative
         do n = 1, Nphi
             do k = 1, Ntheta
                 do i = 1, Nr
-                    Q(i,k,n,i_rho) = U(i,k,n,i_rho)
-                    Q(i,k,n,i_v1)  = U(i,k,n,i_rho) * U(i,k,n,i_v1)
-                    Q(i,k,n,i_v2)  = U(i,k,n,i_rho) * U(i,k,n,i_v2)
-                    Q(i,k,n,i_v3)  = U(i,k,n,i_rho) * U(i,k,n,i_v3)
-                    Q(i,k,n,i_b1)  = U(i,k,n,i_b1)
-                    Q(i,k,n,i_b2)  = U(i,k,n,i_b2)
-                    Q(i,k,n,i_b3)  = U(i,k,n,i_b3)
-                    Q(i,k,n,i_eng) = U(i,k,n,i_eng)
+                    Q_work(i,k,n,i_rho) = U(i,k,n,i_rho)
+                    Q_work(i,k,n,i_v1)  = U(i,k,n,i_rho) * U(i,k,n,i_v1)
+                    Q_work(i,k,n,i_v2)  = U(i,k,n,i_rho) * U(i,k,n,i_v2)
+                    Q_work(i,k,n,i_v3)  = U(i,k,n,i_rho) * U(i,k,n,i_v3)
+                    Q_work(i,k,n,i_b1)  = U(i,k,n,i_b1)
+                    Q_work(i,k,n,i_b2)  = U(i,k,n,i_b2)
+                    Q_work(i,k,n,i_b3)  = U(i,k,n,i_b3)
+                    Q_work(i,k,n,i_eng) = U(i,k,n,i_eng)
                 end do
             end do
         end do
@@ -206,8 +207,8 @@ contains
                     call mhd_flux(WR, FR, 1)
                     call hll_flux(WL, WR, FL, FR, F_hll, 1)
                     dr = r_coords(i+1) - r_coords(i)
-                    Q(i,   k, n, :) = Q(i,   k, n, :) - (dt/dr) * F_hll
-                    Q(i+1, k, n, :) = Q(i+1, k, n, :) + (dt/dr) * F_hll
+                    Q_work(i,   k, n, :) = Q_work(i,   k, n, :) - (dt/dr) * F_hll
+                    Q_work(i+1, k, n, :) = Q_work(i+1, k, n, :) + (dt/dr) * F_hll
                 end do
             end do
         end do
@@ -223,15 +224,15 @@ contains
                     call mhd_flux(WR, FR, 2)
                     call hll_flux(WL, WR, FL, FR, F_hll, 2)
                     dtheta = theta_coords(k+1) - theta_coords(k)
-                    Q(i, k,   n, :) = Q(i, k,   n, :) - (dt/(r*dtheta)) * F_hll
-                    Q(i, k+1, n, :) = Q(i, k+1, n, :) + (dt/(r*dtheta)) * F_hll
+                    Q_work(i, k,   n, :) = Q_work(i, k,   n, :) - (dt/(r*dtheta)) * F_hll
+                    Q_work(i, k+1, n, :) = Q_work(i, k+1, n, :) + (dt/(r*dtheta)) * F_hll
                 end do
             end do
         end do
 
-        ! --- Phi-direction sweep ---
-        do k = 1, Ntheta
-            sintheta = max(abs(sin(theta_coords(k))), 1.0d-6)
+        ! --- Phi-direction sweep (skip polar axis where sin(theta)=0) ---
+        do k = 2, Ntheta-1
+            sintheta = abs(sin(theta_coords(k)))
             do i = 1, Nr
                 r = r_coords(i)
                 do n = 1, Nphi-1
@@ -241,8 +242,8 @@ contains
                     call mhd_flux(WR, FR, 3)
                     call hll_flux(WL, WR, FL, FR, F_hll, 3)
                     dphi = phi_coords(n+1) - phi_coords(n)
-                    Q(i, k, n,   :) = Q(i, k, n,   :) - (dt/(r*sintheta*dphi)) * F_hll
-                    Q(i, k, n+1, :) = Q(i, k, n+1, :) + (dt/(r*sintheta*dphi)) * F_hll
+                    Q_work(i, k, n,   :) = Q_work(i, k, n,   :) - (dt/(r*sintheta*dphi)) * F_hll
+                    Q_work(i, k, n+1, :) = Q_work(i, k, n+1, :) + (dt/(r*sintheta*dphi)) * F_hll
                 end do
             end do
         end do
@@ -251,20 +252,19 @@ contains
         do n = 1, Nphi
             do k = 1, Ntheta
                 do i = 1, Nr
-                    rho_new        = max(Q(i,k,n,i_rho), 1.0d-30)
+                    rho_new        = max(Q_work(i,k,n,i_rho), 1.0d-30)
                     U(i,k,n,i_rho) = rho_new
-                    U(i,k,n,i_v1)  = Q(i,k,n,i_v1) / rho_new
-                    U(i,k,n,i_v2)  = Q(i,k,n,i_v2) / rho_new
-                    U(i,k,n,i_v3)  = Q(i,k,n,i_v3) / rho_new
-                    U(i,k,n,i_b1)  = Q(i,k,n,i_b1)
-                    U(i,k,n,i_b2)  = Q(i,k,n,i_b2)
-                    U(i,k,n,i_b3)  = Q(i,k,n,i_b3)
-                    U(i,k,n,i_eng) = Q(i,k,n,i_eng)
+                    U(i,k,n,i_v1)  = Q_work(i,k,n,i_v1) / rho_new
+                    U(i,k,n,i_v2)  = Q_work(i,k,n,i_v2) / rho_new
+                    U(i,k,n,i_v3)  = Q_work(i,k,n,i_v3) / rho_new
+                    U(i,k,n,i_b1)  = Q_work(i,k,n,i_b1)
+                    U(i,k,n,i_b2)  = Q_work(i,k,n,i_b2)
+                    U(i,k,n,i_b3)  = Q_work(i,k,n,i_b3)
+                    U(i,k,n,i_eng) = Q_work(i,k,n,i_eng)
                 end do
             end do
         end do
 
-        deallocate(Q)
     end subroutine advance_state
 
 end module hll_solver

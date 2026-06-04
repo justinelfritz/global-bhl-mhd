@@ -22,10 +22,11 @@ program mhd_main
     
     print *, "--- Initializing Delta-type SyXB Solver ---"
 
-    ! 1. Initialize Grid Coordinates (Log-spaced or Linear)
-    ! Using linear for simplicity here
+    ! Code units: r=1 is the NS surface (R_NS), v=1 is the wind speed,
+    ! B=1 is the surface dipole field, rho=1 is the wind density.
+    ! Alfven speed at surface: vA = B/sqrt(4*pi*rho) = 1/sqrt(4*pi) ~ 0.28 (sub-sonic inflow).
     do i = 1, Nr
-        r_coords(i) = 10.0d0 + dble(i-1) * 0.5d0 ! From 10km outward
+        r_coords(i) = 1.0d0 + dble(i-1) * 0.05d0  ! r = 1 to ~7.35 R_NS
     end do
     do k = 1, Ntheta
         theta_coords(k) = dble(k-1) * (PI / dble(Ntheta-1))
@@ -34,10 +35,9 @@ program mhd_main
         phi_coords(n) = dble(n-1) * (2.0d0 * PI / dble(Nphi-1))
     end do
 
-    ! 2. Set Initial Conditions
-    ! Start with the Wind-only state
-    U(:,:,:,i_rho) = 1.0d-15
-    U(:,:,:,i_v1)  = -3.0d6 ! Uniform inflow
+    ! 2. Set Initial Conditions (code units)
+    U(:,:,:,i_rho) = 1.0d0   ! wind density
+    U(:,:,:,i_v1)  = -1.0d0  ! uniform inflow (super-Alfvenic: M_A ~ 3.5)
     U(:,:,:,i_v2)  = 0.0d0
     U(:,:,:,i_v3)  = 0.0d0
     

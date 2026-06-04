@@ -12,10 +12,9 @@ contains
         ! Local Loop Iterators
         integer :: k, n
         
-        ! Wind Parameters (M-giant characteristics)
-        ! v_wind is negative to represent inflow toward the center (NS)
-        double precision, parameter :: rho_wind = 1.0d-14 
-        double precision, parameter :: v_wind   = -3.0d6 ! 30 km/s in cm/s
+        ! Wind parameters in code units (rho=1, v=-1, B=0 at outer boundary)
+        double precision, parameter :: rho_wind = 1.0d0
+        double precision, parameter :: v_wind   = -1.0d0
         
         ! Apply Inflow at the furthest radial shell (Nr)
         do k = 1, Ntheta
@@ -30,7 +29,7 @@ contains
                 U(Nr, k, n, i_b2)  = 0.0d0
                 U(Nr, k, n, i_b3)  = 0.0d0
                 
-                ! Initial Energy (Simple kinetic + internal guess)
+                ! Energy: pure kinetic (B=0 at outer boundary, P=0 cold wind)
                 U(Nr, k, n, i_eng) = 0.5d0 * rho_wind * v_wind**2
             end do
         end do
@@ -67,6 +66,11 @@ contains
                 U(1, k, n, i_b1) = b_fixed(1)
                 U(1, k, n, i_b2) = b_fixed(2)
                 U(1, k, n, i_b3) = b_fixed(3)
+
+                ! 4. Energy consistent with anchored B and current velocity
+                U(1, k, n, i_eng) = 0.5d0 * U(1,k,n,i_rho) * &
+                    (U(1,k,n,i_v1)**2 + U(1,k,n,i_v2)**2 + U(1,k,n,i_v3)**2) + &
+                    (b_fixed(1)**2 + b_fixed(2)**2 + b_fixed(3)**2) / (2.0d0 * MU0)
             end do
         end do
     end subroutine set_inner_boundary

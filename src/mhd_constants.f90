@@ -11,8 +11,8 @@ module mhd_constants
     ! (0.0d0, 1.0d0) is the standard Fortran constructor for complex
     complex(8), parameter :: j = (0.0d0, 1.0d0)
     
-    ! Grid Dimensions (Keep these consistent)
-    integer, parameter :: Nr = 128, Ntheta = 64, Nphi = 128
+    ! Grid Dimensions — lower resolution for fast runs; increase for production
+    integer, parameter :: Nr = 64, Ntheta = 32, Nphi = 64
     
     ! Adiabatic index
     double precision, parameter :: GAMMA = 5.0d0 / 3.0d0
