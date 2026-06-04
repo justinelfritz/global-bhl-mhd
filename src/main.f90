@@ -1,7 +1,7 @@
 program mhd_main
     use mhd_constants
     use spherical_harmonics
-    !use hll_solver
+    use hll_solver
     use boundary_conditions
     use io_output
     implicit none
@@ -18,7 +18,7 @@ program mhd_main
     ! Simulation Control
     integer :: i, k, n, step
     integer, parameter :: max_steps = 1000
-    double precision :: dt = 1.0d-3 ! This should be calculated via CFL later
+    double precision :: dt
     
     print *, "--- Initializing Delta-type SyXB Solver ---"
 
@@ -50,9 +50,23 @@ program mhd_main
         end do
     end do
 
+    ! Initialize energy: E = 0.5*rho*v^2 + B^2/(2*MU0) + P/(gamma-1)
+    ! Start with P=0 (cold wind); magnetic term dominates near the NS.
+    do i = 1, Nr
+        do k = 1, Ntheta
+            do n = 1, Nphi
+                U(i,k,n,i_eng) = 0.5d0 * U(i,k,n,i_rho) * &
+                    (U(i,k,n,i_v1)**2 + U(i,k,n,i_v2)**2 + U(i,k,n,i_v3)**2) + &
+                    (U(i,k,n,i_b1)**2 + U(i,k,n,i_b2)**2 + U(i,k,n,i_b3)**2) / &
+                    (2.0d0 * MU0)
+            end do
+        end do
+    end do
+
     ! 3. Main Time-Stepping Loop
     print *, "--- Starting Time Evolution ---"
-    call write_vtk(U, r_coords, theta_coords, phi_coords, 0)
+    call write_grid(r_coords, theta_coords, phi_coords)
+    call write_dat(U, 0)
     do step = 1, max_steps
         
         ! A. Apply Boundary Conditions
@@ -63,19 +77,16 @@ program mhd_main
         U(:,:,1,:) = U(:,:,Nphi-1,:)
         U(:,:,Nphi,:) = U(:,:,2,:)
 
-        ! C. Compute Fluxes and Update State
-        ! (This is where you'd call your hll_solver for each interface)
-        ! For now, we'll just print progress
-        !if (mod(step, 100) == 0) then
-        !    print *, "Step: ", step, " | Max Density: ", maxval(U(:,:,:,i_rho))
-        !end if
-        ! 3. Check for "Drift"
+        ! C. Compute CFL time step and advance the state
+        call compute_cfl_dt(U, r_coords, theta_coords, phi_coords, dt)
+        call advance_state(U, r_coords, theta_coords, phi_coords, dt)
+
         if (mod(step, 10) == 0) then
-            print *, "Step:", step, " B_radial at pole:", U(1, 1, 1, i_b1)
+            print *, "Step:", step, " dt:", dt, " rho_max:", maxval(U(:,:,:,i_rho))
         end if
 
         if (mod(step, 100) == 0) then
-            call write_vtk(U, r_coords, theta_coords, phi_coords, step)
+            call write_dat(U, step)
         end if
 
     end do

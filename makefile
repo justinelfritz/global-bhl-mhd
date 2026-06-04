@@ -4,7 +4,7 @@
 # ==========================================
 
 FC = gfortran
-FFLAGS = -O3 -fbacktrace -Wall -Wextra -J$(OBJ_DIR)
+FFLAGS = -O3 -fbacktrace -Wall -Wextra -J$(OBJ_DIR) -I$(OBJ_DIR)
 
 # Directories
 SRC_DIR = src
@@ -51,6 +51,7 @@ $(OBJ_DIR)/io_output.o: $(SRC_DIR)/io_output.f90 $(OBJ_DIR)/mhd_constants.o
 
 clean:
 	rm -rf $(OBJ_DIR) $(TARGET)
+	rm -f *.mod src/*.mod
 	@echo "Cleaned build artifacts."
 
 run: $(TARGET)

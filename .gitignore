@@ -1,3 +1,4 @@
+src/*.o
 obj/
 out/
 mhd_solver
