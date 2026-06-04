@@ -2,3 +2,5 @@ src/*.o
 obj/
 out/
 mhd_solver
+mhd_sim
+README.md~
